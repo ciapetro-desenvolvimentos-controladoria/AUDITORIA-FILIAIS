@@ -10,7 +10,7 @@ import {
 import { Tabela, Td, Th } from '../tabela';
 import { obterAuditoria, obterPapel, salvarPapel } from '../armazenamento';
 import { novaSemente, sortearItens } from '../amostragem';
-import { codigoEmpresaSispetro } from '../empresas';
+import { codigoEmpresaDaAuditoria } from '../empresas';
 import { formatarData, formatarMoeda } from '../formatacao';
 import { buscarComprasPedagio, compraComSucesso, ROTULO_CONFIRMACAO, SITUACAO_PEDAGIO, type ValeCompra } from '../pedagios';
 
@@ -276,7 +276,7 @@ export default function PT08() {
   const [buscando, setBuscando] = useState(false);
   const [erroBusca, setErroBusca] = useState<string | null>(null);
 
-  const codEmpresa = codigoEmpresaSispetro(auditoria?.cnpj);
+  const codEmpresa = codigoEmpresaDaAuditoria(auditoria);
   const periodoInvalido = periodoInicio !== '' && periodoFim !== '' && periodoInicio > periodoFim;
   const podeSortear = codEmpresa !== null && periodoInicio !== '' && periodoFim !== '' && !periodoInvalido && !buscando;
 
@@ -435,7 +435,7 @@ export default function PT08() {
               <p role="alert" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                 {auditoria?.cnpj
-                  ? 'O CNPJ desta filial não é da Ciapetro (01.466.091), então não dá para achar o código da empresa no Sispetro. Preencha a amostra à mão.'
+                  ? 'O CNPJ desta filial não está na lista de empresas do Sispetro, então não dá para achar o código da empresa. Preencha a amostra à mão.'
                   : 'Esta auditoria não tem o CNPJ da filial (foi criada antes da lista de filiais). Crie uma nova auditoria escolhendo a filial, ou preencha a amostra à mão.'}
               </p>
             )}

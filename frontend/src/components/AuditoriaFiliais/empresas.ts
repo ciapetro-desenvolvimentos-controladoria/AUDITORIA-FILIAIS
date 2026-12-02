@@ -1,4 +1,5 @@
 import { buscarEmpresasTeste } from '@/components/Layout/empresasTeste';
+import { empresaSispetroPorCnpj } from './empresasSispetro';
 
 /** Recorte do tipo `Empresa` da Intranet (src/types/index.ts) com só os campos
  * que a auditoria usa. Na integração dá para trocar por `Empresa` direto. */
@@ -17,6 +18,8 @@ export interface OpcaoFilial {
   id: string;
   nome: string;
   cnpj: string;
+  /** Código da empresa no Sispetro (null quando não dá para achar pelo CNPJ). */
+  codEmpresa: number | null;
   rotulo: string;
 }
 
@@ -46,14 +49,24 @@ const RAIZ_CNPJ_CIAPETRO = '01466091';
 /** Exceções conferidas no Sispetro (dba.empresas, 24/11/2026): número no CNPJ -> código no Sispetro. */
 const EXCECOES_CODIGO_SISPETRO: Record<number, number> = { 4: 2 /* Araucária */, 5: 3 /* Paulínia */ };
 
-/** Código da empresa no Sispetro a partir do CNPJ: na Ciapetro é o número da filial no CNPJ
- * (0001 = empresa 1, Cianorte), menos Araucária (0004 = empresa 2) e Paulínia (0005 = empresa 3).
- * Fora da raiz da Ciapetro a regra não vale: devolve null. */
+/** Código da empresa no Sispetro a partir do CNPJ. Primeiro pela lista de empresas
+ * (empresasSispetro.ts); se o CNPJ não estiver nela, pela regra da Ciapetro: o número da filial
+ * no CNPJ (0001 = empresa 1, Cianorte), menos Araucária (0004 = 2) e Paulínia (0005 = 3).
+ * Sem achar pelos dois: null. */
 export function codigoEmpresaSispetro(cnpj: string | undefined): number | null {
+  const daLista = empresaSispetroPorCnpj(cnpj);
+  if (daLista) return daLista.codigo;
   const d = (cnpj ?? '').replace(/\D/g, '');
   if (d.length !== 14 || !d.startsWith(RAIZ_CNPJ_CIAPETRO)) return null;
   const ordem = numeroOrdemCnpj(d);
   return EXCECOES_CODIGO_SISPETRO[ordem] ?? ordem;
+}
+
+/** Código da empresa no Sispetro de uma auditoria: o gravado nela ou, nas auditorias antigas
+ * (sem o código), o calculado pelo CNPJ. */
+export function codigoEmpresaDaAuditoria(a: { codEmpresa?: number | null; cnpj?: string } | null | undefined): number | null {
+  if (!a) return null;
+  return a.codEmpresa ?? codigoEmpresaSispetro(a.cnpj);
 }
 
 /** CNPJ com máscara 00.000.000/0000-00. */
@@ -73,6 +86,7 @@ export function opcoesFiliais(empresas: EmpresaCatalogo[]): OpcaoFilial[] {
     .map(e => {
       const nome = nomeFilialComFallbackMatriz(e, mapa);
       const cnpj = formatarCnpj(e.cnpj);
-      return { id: e.id, nome, cnpj, rotulo: `${nome} · ${cnpj}` };
+      const codEmpresa = codigoEmpresaSispetro(e.cnpj);
+      return { id: e.id, nome, cnpj, codEmpresa, rotulo: `${codEmpresa !== null ? `${codEmpresa} · ` : ''}${nome} · ${cnpj}` };
     });
 }

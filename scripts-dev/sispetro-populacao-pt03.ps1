@@ -11,11 +11,13 @@
   Modalidade = NotaFiscal.RetiraEntrega: 'R' = Retira, 'E' = Entrega.
   Data = DataNF (emissão), de -De até -Ate, as duas inclusive.
 
-  Uso: powershell -NoProfile -File sispetro-populacao-pt03.ps1 -Cnpj 01466091003133 -De 2026-05-01 -Ate 2026-10-31
+  Filial = código da empresa no Sispetro (dba.empresas.CODEMPRESA), o mesmo gravado na auditoria.
+
+  Uso: powershell -NoProfile -File sispetro-populacao-pt03.ps1 -CodEmpresa 31 -De 2026-05-01 -Ate 2026-10-31
   Saída: JSON (UTF-8) no stdout.
 #>
 param(
-  [Parameter(Mandatory)][ValidatePattern('^\d{14}$')][string]$Cnpj,
+  [Parameter(Mandatory)][ValidateRange(1, 9999)][int]$CodEmpresa,
   [Parameter(Mandatory)][ValidatePattern('^\d{4}-\d{2}-\d{2}$')][string]$De,
   [Parameter(Mandatory)][ValidatePattern('^\d{4}-\d{2}-\d{2}$')][string]$Ate,
   [string]$Config = $(if ($env:SISPETRO_CONFIG) { $env:SISPETRO_CONFIG } else { 'C:\ColetorRoboFiscal\coletor.config.json' })
@@ -56,13 +58,11 @@ function Consultar($con, [string]$sql, [object[]]$parametros) {
   return ,$linhas
 }
 
-$CNPJ_SEM_MASCARA = "REPLACE(REPLACE(REPLACE(emp.CGC, '.', ''), '/', ''), '-', '')"
-
 $con = New-Object System.Data.Odbc.OdbcConnection $cfg.odbc
 $con.Open()
 try {
-  $filial = Consultar $con "SELECT emp.CODEMPRESA AS codEmpresa, emp.NomeUsual AS nome, emp.CGC AS cnpj FROM dba.empresas emp WHERE $CNPJ_SEM_MASCARA = ?" @($Cnpj)
-  if ($filial.Count -eq 0) { throw "Filial com CNPJ $Cnpj não encontrada no Sispetro." }
+  $filial = Consultar $con "SELECT emp.CODEMPRESA AS codEmpresa, emp.NomeUsual AS nome, emp.CGC AS cnpj FROM dba.empresas emp WHERE emp.CODEMPRESA = ?" @($CodEmpresa)
+  if ($filial.Count -eq 0) { throw "Empresa $CodEmpresa não encontrada no Sispetro." }
 
   $notas = Consultar $con "SELECT n.Sequencial AS sequencial, n.NumeroNF AS numeroNf, n.Serie AS serie,
       DATEFORMAT(n.DataNF, 'yyyy-mm-dd') AS dataNf, TRIM(n.RetiraEntrega) AS modalidade,
@@ -70,7 +70,7 @@ try {
     FROM dba.NotaFiscal n
     WHERE n.CodEmpresa = ? AND n.DataNF >= ? AND n.DataNF < ?
       AND n.cancelada = 0 AND n.TipoPedido = 'VD' AND n.ES = 'S' AND n.Modelo = 55
-    ORDER BY n.DataNF, n.NumeroNF, n.Sequencial" @([int]$filial[0].codEmpresa, $dataDe, $dataAte.AddDays(1))
+    ORDER BY n.DataNF, n.NumeroNF, n.Sequencial" @($CodEmpresa, $dataDe, $dataAte.AddDays(1))
 
   $saida = [ordered]@{
     filial = $filial[0]

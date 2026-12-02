@@ -9,6 +9,7 @@ import {
 } from '../componentes';
 import { obterAuditoria, obterPapel, salvarPapel } from '../armazenamento';
 import { novaSemente, ROTULO_MODALIDADE, sortearAmostra, type Modalidade, type ResultadoSorteio } from '../amostragem';
+import { codigoEmpresaDaAuditoria } from '../empresas';
 import { formatarData, formatarMoeda } from '../formatacao';
 import { buscarPopulacaoVendas } from '../sispetro';
 import { Tabela, Td, Th } from '../tabela';
@@ -136,8 +137,9 @@ export default function PT03() {
   const [arquivo, setArquivo] = useState<File | null>(null);
 
   const cnpjFilial = auditoria?.cnpj ?? '';
+  const codEmpresa = codigoEmpresaDaAuditoria(auditoria);
   const periodoAmostraInvalido = amostraDe !== '' && amostraAte !== '' && amostraDe > amostraAte;
-  const podeSortear = !!cnpjFilial && amostraDe !== '' && amostraAte !== '' && !periodoAmostraInvalido && !buscando;
+  const podeSortear = codEmpresa !== null && amostraDe !== '' && amostraAte !== '' && !periodoAmostraInvalido && !buscando;
 
   const atualizarAmostra = (index: number, campo: keyof Amostra, valor: string) =>
     setAmostras(atuais => atuais.map((a, i) => (i === index ? { ...a, [campo]: valor } : a)));
@@ -149,7 +151,8 @@ export default function PT03() {
     setBuscando(true);
     setErroBusca(null);
     try {
-      const populacao = await buscarPopulacaoVendas(cnpjFilial, amostraDe, amostraAte);
+      if (codEmpresa === null) return;
+      const populacao = await buscarPopulacaoVendas(codEmpresa, amostraDe, amostraAte);
       const r = sortearAmostra(populacao.notas, novaSemente());
       setAmostras(r.notas.map(n => ({
         ...criarAmostra(),
@@ -224,14 +227,16 @@ export default function PT03() {
         titulo="Seleção da amostra (Sispetro)"
         descricao="Notas de venda da filial no período (NF-e não canceladas). São sorteadas 15 com modalidade Retira e 15 com Entrega; se faltar numa, completa com a outra."
       >
-        {!cnpjFilial && (
+        {codEmpresa === null && (
           <p role="alert" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
             <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-            Esta auditoria foi criada antes da lista de filiais e não tem o CNPJ da filial, então não dá para consultar o Sispetro. Crie uma nova auditoria escolhendo a filial na lista, ou preencha a amostra à mão abaixo.
+            {cnpjFilial
+              ? 'O CNPJ desta filial não está na lista de empresas do Sispetro, então não dá para consultar. Preencha a amostra à mão abaixo.'
+              : 'Esta auditoria foi criada antes da lista de filiais e não tem o CNPJ da filial, então não dá para consultar o Sispetro. Crie uma nova auditoria escolhendo a filial na lista, ou preencha a amostra à mão abaixo.'}
           </p>
         )}
         <Grade colunas={3}>
-          <Entrada rotulo="Filial" valor={auditoria ? (cnpjFilial ? `${auditoria.filial} · ${cnpjFilial}` : auditoria.filial) : '-'} />
+          <Entrada rotulo="Filial" valor={auditoria ? [codEmpresa, auditoria.filial, cnpjFilial].filter(x => x !== null && x !== '').join(' · ') : '-'} />
           <Entrada rotulo="Data inicial da amostragem" type="date" valor={amostraDe} aoMudar={setAmostraDe} />
           <Entrada rotulo="Data final da amostragem" type="date" valor={amostraAte} aoMudar={setAmostraAte} />
         </Grade>

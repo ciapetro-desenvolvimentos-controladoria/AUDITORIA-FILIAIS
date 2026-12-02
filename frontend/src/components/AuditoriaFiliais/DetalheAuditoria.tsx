@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronRight, ClipboardCheck, Pencil } from 'lucide-react';
 import { CabecalhoPagina } from '@/components/ui/LayoutPagina';
 import { obterAuditoria, situacaoPapel } from './armazenamento';
 import { CLASSE_BOTAO_SECUNDARIO, SeloSituacaoPapel } from './componentes';
+import { codigoEmpresaDaAuditoria } from './empresas';
 import { formatarData, formatarMes } from './formatacao';
 import { codigoPapel, PAPEIS_TRABALHO } from './papeisTrabalho';
 import { rotasAuditoria } from './rotas';
@@ -34,6 +35,8 @@ export function DetalheAuditoria() {
     );
   }
 
+  const codEmpresa = codigoEmpresaDaAuditoria(auditoria);
+
   return (
     <div className="space-y-6 p-6 font-sans">
       <CabecalhoPagina
@@ -50,7 +53,10 @@ export function DetalheAuditoria() {
         )}
       >
         <div className="grid grid-cols-2 gap-4 py-1.5 sm:grid-cols-3 lg:grid-cols-6">
-          <Info rotulo="Filial">{auditoria.filial}</Info>
+          <Info rotulo="Filial">
+            {codEmpresa !== null && <span className="numeros-tabulares text-slate-400">{codEmpresa} · </span>}
+            {auditoria.filial}
+          </Info>
           <Info rotulo="Mês de referência">{formatarMes(auditoria.mesReferencia)}</Info>
           <Info rotulo="Data da auditoria">{formatarData(auditoria.dataAuditoria)}</Info>
           <Info rotulo="Período auditado">{formatarData(auditoria.periodoInicio)} → {formatarData(auditoria.periodoFim)}</Info>

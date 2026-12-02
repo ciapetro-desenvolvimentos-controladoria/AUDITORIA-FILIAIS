@@ -5,7 +5,7 @@ import { CabecalhoPagina } from '@/components/ui/LayoutPagina';
 import { usuarioTeste } from '@/components/Layout/sessaoTeste';
 import { obterAuditoria, salvarAuditoria } from './armazenamento';
 import { CLASSE_BOTAO_PRIMARIO, CLASSE_BOTAO_SECUNDARIO, Entrada, Grade, Secao, Selecao } from './componentes';
-import { listarEmpresas, opcoesFiliais, type EmpresaCatalogo } from './empresas';
+import { codigoEmpresaDaAuditoria, listarEmpresas, opcoesFiliais, type EmpresaCatalogo } from './empresas';
 import { rotasAuditoria } from './rotas';
 import type { AuditoriaFilial, TipoAuditoria } from './tipos';
 
@@ -85,7 +85,8 @@ function FormularioAuditoria({ inicial }: { inicial?: AuditoriaFilial }) {
   const salvar = () => {
     const dados = { mesReferencia, dataAuditoria, periodoInicio, periodoFim, auditor: auditor.trim(), tipo };
     if (inicial) {
-      salvarAuditoria({ ...inicial, ...dados });
+      // Auditoria antiga sem o código do Sispetro: grava o calculado pelo CNPJ.
+      salvarAuditoria({ ...inicial, ...dados, codEmpresa: codigoEmpresaDaAuditoria(inicial) });
       navigate(rotasAuditoria.detalhe(inicial.id));
       return;
     }
@@ -95,6 +96,7 @@ function FormularioAuditoria({ inicial }: { inicial?: AuditoriaFilial }) {
       filial: filialEscolhida.nome,
       empresaId: filialEscolhida.id,
       cnpj: filialEscolhida.cnpj,
+      codEmpresa: filialEscolhida.codEmpresa,
       ...dados,
       status: 'Em andamento',
       criadaEm: new Date().toISOString(),
@@ -120,7 +122,7 @@ function FormularioAuditoria({ inicial }: { inicial?: AuditoriaFilial }) {
             {editando ? (
               <Entrada
                 rotulo="Filial"
-                valor={inicial.cnpj ? `${inicial.filial} · ${inicial.cnpj}` : inicial.filial}
+                valor={[codigoEmpresaDaAuditoria(inicial), inicial.filial, inicial.cnpj].filter(x => x !== null && x !== undefined && x !== '').join(' · ')}
                 ajuda="A filial não muda depois de criada a auditoria."
               />
             ) : (

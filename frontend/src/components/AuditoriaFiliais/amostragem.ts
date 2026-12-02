@@ -80,6 +80,23 @@ export function sortearItens<T>(lista: T[], quantidade: number, semente: number)
   return embaralhar(lista, gerador(semente)).slice(0, quantidade);
 }
 
+/** Sorteio de até `porGrupo` itens de CADA grupo, sem completar um grupo com o outro: se um grupo
+ * tem menos, entram todos os dele. A lista deve vir em ordem estável. Devolve os sorteados na ordem
+ * dos grupos e quantos havia em cada grupo. */
+export function sortearPorGrupo<T, G extends string>(
+  lista: T[], grupoDe: (item: T) => G, grupos: readonly G[], porGrupo: number, semente: number,
+): { itens: T[]; populacao: Record<G, number> } {
+  const aleatorio = gerador(semente);
+  const itens: T[] = [];
+  const populacao = {} as Record<G, number>;
+  for (const g of grupos) {
+    const doGrupo = lista.filter(item => grupoDe(item) === g);
+    populacao[g] = doGrupo.length;
+    itens.push(...embaralhar(doGrupo, aleatorio).slice(0, porGrupo));
+  }
+  return { itens, populacao };
+}
+
 const plural = (n: number, singular: string, pluralTexto: string) => `${n} ${n === 1 ? singular : pluralTexto}`;
 
 export function sortearAmostra(populacao: NotaVenda[], semente: number, porModalidade = NOTAS_POR_MODALIDADE): ResultadoSorteio {

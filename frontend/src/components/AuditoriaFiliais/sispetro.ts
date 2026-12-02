@@ -15,6 +15,6 @@ export interface PopulacaoVendas {
 /** Fonte da população. Hoje (testes) consulta o Sispetro por este servidor interno;
  * na integração com a Intranet, trocar por um pedido ao coletor (a VPS não alcança o
  * Sispetro). A consulta SQL está em scripts-dev/sispetro-populacao-pt03.ps1. */
-export function buscarPopulacaoVendas(cnpj: string, de: string, ate: string): Promise<PopulacaoVendas> {
-  return buscarPopulacaoVendasTeste(cnpj, de, ate);
+export function buscarPopulacaoVendas(codEmpresa: number, de: string, ate: string): Promise<PopulacaoVendas> {
+  return buscarPopulacaoVendasTeste(codEmpresa, de, ate);
 }

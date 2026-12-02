@@ -8,6 +8,8 @@ export interface AuditoriaFilial {
   empresaId?: string;
   /** CNPJ da filial, com máscara. */
   cnpj?: string;
+  /** Código da empresa no Sispetro (gravado na criação; nas antigas, calculado pelo CNPJ). */
+  codEmpresa?: number | null;
   /** AAAA-MM */
   mesReferencia: string;
   /** AAAA-MM-DD */

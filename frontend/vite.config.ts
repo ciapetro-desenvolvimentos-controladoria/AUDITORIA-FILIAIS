@@ -4,45 +4,69 @@ import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
-/** SÓ NO `npm run dev` (ambiente de testes): GET /sispetro-teste/pt03-populacao?cnpj=&de=&ate=
- * roda scripts-dev/sispetro-populacao-pt03.ps1, que LÊ o Sispetro pelo ODBC somente leitura
- * dos coletores (só funciona no servidor interno que alcança o Sispetro). Na integração, esta
- * consulta vira um coletor com fila na Intranet; o build de produção não leva esta rota. */
+/** SÓ NO `npm run dev` (ambiente de testes): rotas que rodam os scripts de scripts-dev/, que LEEM
+ * o Sispetro pelo ODBC somente leitura dos coletores (só funciona no servidor interno que alcança o
+ * Sispetro). Na integração, cada consulta vira um coletor com fila na Intranet; o build de produção
+ * não leva estas rotas.
+ *   GET /sispetro-teste/pt03-populacao?cod=&de=&ate=  notas de venda (PT03)
+ *   GET /sispetro-teste/pt07-ocs?cod=&de=&ate=        OCs de descarga própria e transferência (PT07)
+ *   GET /sispetro-teste/pt07-oc?cod=&oc=              posições e notas de uma OC (PT07) */
 function sispetroTeste(): Plugin {
-  const script = path.resolve(__dirname, '../scripts-dev/sispetro-populacao-pt03.ps1')
+  const script = (nome: string) => path.resolve(__dirname, '../scripts-dev', nome)
+  const DATA = /^\d{4}-\d{2}-\d{2}$/
+  const NUMERO = /^\d{1,10}$/
+  /** Cada rota: script, parâmetros (nome na URL -> parâmetro do script, com validação). */
+  const ROTAS: Record<string, { script: string; params: [string, string, RegExp][] }> = {
+    '/sispetro-teste/pt03-populacao': {
+      script: script('sispetro-populacao-pt03.ps1'),
+      params: [['cod', '-CodEmpresa', /^\d{1,4}$/], ['de', '-De', DATA], ['ate', '-Ate', DATA]],
+    },
+    '/sispetro-teste/pt07-ocs': {
+      script: script('sispetro-ocs-pt07.ps1'),
+      params: [['cod', '-CodEmpresa', /^\d{1,4}$/], ['de', '-De', DATA], ['ate', '-Ate', DATA]],
+    },
+    '/sispetro-teste/pt07-oc': {
+      script: script('sispetro-ocs-pt07.ps1'),
+      params: [['cod', '-CodEmpresa', /^\d{1,4}$/], ['oc', '-NumeroOC', NUMERO]],
+    },
+  }
   return {
     name: 'sispetro-teste',
     apply: 'serve',
     configureServer(server) {
-      server.middlewares.use('/sispetro-teste/pt03-populacao', (req, res) => {
-        const params = new URL(req.url ?? '', 'http://localhost').searchParams
-        const cnpj = (params.get('cnpj') ?? '').replace(/\D/g, '')
-        const de = params.get('de') ?? ''
-        const ate = params.get('ate') ?? ''
-        const responder = (status: number, corpo: unknown) => {
-          res.statusCode = status
-          res.setHeader('Content-Type', 'application/json; charset=utf-8')
-          res.end(typeof corpo === 'string' ? corpo : JSON.stringify(corpo))
-        }
-        if (!/^\d{14}$/.test(cnpj) || !/^\d{4}-\d{2}-\d{2}$/.test(de) || !/^\d{4}-\d{2}-\d{2}$/.test(ate)) {
-          responder(400, { message: 'Informe o CNPJ da filial e as datas inicial e final.' })
-          return
-        }
-        execFile(
-          'powershell.exe',
-          ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Cnpj', cnpj, '-De', de, '-Ate', ate],
-          { encoding: 'utf8', timeout: 180_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true },
-          (erro, stdout, stderr) => {
-            if (erro) {
-              // Primeira linha do erro do PowerShell (sem a pilha), para mostrar na tela.
-              const motivo = (stderr || erro.message).split(/\r?\n/).find(l => l.trim()) ?? 'Erro ao consultar o Sispetro.'
-              responder(502, { message: `Sispetro: ${motivo.replace(/^.*?\.ps1\s*:\s*/, '').trim()}` })
+      for (const [rota, cfg] of Object.entries(ROTAS)) {
+        server.middlewares.use(rota, (req, res) => {
+          const params = new URL(req.url ?? '', 'http://localhost').searchParams
+          const responder = (status: number, corpo: unknown) => {
+            res.statusCode = status
+            res.setHeader('Content-Type', 'application/json; charset=utf-8')
+            res.end(typeof corpo === 'string' ? corpo : JSON.stringify(corpo))
+          }
+          const args: string[] = []
+          for (const [nome, parametro, padrao] of cfg.params) {
+            const valor = params.get(nome) ?? ''
+            if (!padrao.test(valor)) {
+              responder(400, { message: `Parâmetro inválido ou ausente: ${nome}.` })
               return
             }
-            responder(200, stdout)
-          },
-        )
-      })
+            args.push(parametro, valor)
+          }
+          execFile(
+            'powershell.exe',
+            ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', cfg.script, ...args],
+            { encoding: 'utf8', timeout: 180_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true },
+            (erro, stdout, stderr) => {
+              if (erro) {
+                // Primeira linha do erro do PowerShell (sem a pilha), para mostrar na tela.
+                const motivo = (stderr || erro.message).split(/\r?\n/).find(l => l.trim()) ?? 'Erro ao consultar o Sispetro.'
+                responder(502, { message: `Sispetro: ${motivo.replace(/^.*?\.ps1\s*:\s*/, '').trim()}` })
+                return
+              }
+              responder(200, stdout)
+            },
+          )
+        })
+      }
     },
   }
 }
